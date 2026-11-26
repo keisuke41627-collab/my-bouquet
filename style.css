@@ -386,3 +386,39 @@ input:focus, textarea:focus, select:focus { outline: none; border-color: var(--g
 @keyframes toast-in { from { transform: translate(-50%, -12px); opacity: 0; } to { transform: translate(-50%, 0); } }
 .toast svg { width: 24px; height: 24px; }
 .toast.out { opacity: 0; }
+
+/* 姿勢クイズ（1日3問） */
+.quiz-stats { display: flex; gap: 18px; font-size: 12.5px; color: var(--ink-soft); }
+.quiz-stats b { font-variant-numeric: lining-nums; font-family: var(--f-latin); font-size: 20px; font-weight: 600; color: var(--gold-deep); margin: 0 3px; }
+.quiz-dots { display: flex; gap: 8px; }
+.quiz-dots i { width: 9px; height: 9px; border-radius: 50%; background: var(--line); }
+.quiz-dots i.now { background: var(--gold); }
+.quiz-dots i.ok { background: var(--sage); }
+.quiz-dots i.ng { background: var(--blush); }
+.quiz-kind { font-size: 12px; letter-spacing: .12em; color: var(--gold-deep); }
+.quiz-q { font-family: var(--f-serif); font-weight: 500; font-size: 19px; line-height: 1.7; letter-spacing: .04em; }
+.quiz-opts { display: grid; gap: 10px; }
+.quiz-opts.ox { grid-template-columns: 1fr 1fr; }
+.quiz-opt { text-align: left; font-size: 15px; line-height: 1.6; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); color: var(--ink); }
+.quiz-opts.ox .quiz-opt { text-align: center; font-size: 30px; line-height: 1.4; padding: 12px; font-family: var(--f-body); font-weight: 500; }
+.quiz-opt:not(:disabled):active { background: var(--gold-soft); }
+.quiz-opt:disabled { opacity: .55; }
+.quiz-opt.is-answer, .quiz-opt.is-pick { opacity: 1; border-color: var(--sage); background: var(--sage-soft); color: #4F6A4B; }
+.quiz-opt.is-wrong { opacity: 1; border-color: var(--rose); background: var(--rose-soft); color: var(--rose); }
+.quiz-why { display: grid; gap: 6px; padding: 14px 16px; border-radius: var(--radius); font-size: 14px; line-height: 1.85; }
+.quiz-why.good { background: var(--sage-soft); }
+.quiz-why.ng { background: var(--rose-soft); }
+.quiz-why > b { font-family: var(--f-serif); font-size: 16px; font-weight: 500; }
+.quiz-why.good > b { color: #4F6A4B; }
+.quiz-why.ng > b { color: var(--rose); }
+.quiz-learn { display: flex; gap: 8px; align-items: flex-start; font-family: var(--f-serif); color: var(--ink); border-top: 1px dashed var(--line); padding-top: 8px; }
+.quiz-learn svg, .learned svg { width: 20px; height: 20px; flex: none; margin-top: 3px; }
+.quiz-score { display: flex; align-items: baseline; gap: 6px; justify-content: center; }
+.quiz-score b { font-variant-numeric: lining-nums; font-family: var(--f-latin); font-weight: 500; font-size: 56px; line-height: 1; }
+.quiz-score span { font-size: 14px; color: var(--ink-soft); }
+.learned { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.learned li { display: flex; gap: 10px; align-items: flex-start; font-size: 14.5px; line-height: 1.75; }
+.learned li.ng { color: var(--ink-soft); }
+.learned em { font-style: normal; font-size: 11px; color: var(--rose); background: var(--rose-soft); border-radius: 999px; padding: 0 8px; margin-left: 6px; white-space: nowrap; }
+.ng-mark { width: 20px; flex: none; text-align: center; color: var(--rose); }
+.sheet.still, .sheet-back.still { animation: none; }

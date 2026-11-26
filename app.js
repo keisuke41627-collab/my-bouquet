@@ -25,6 +25,11 @@ const dayNo = (c) => Math.min(PROGRAM_DAYS, Math.max(1, daysBetween(parseYmd(c.s
 const monthOf = (c, date) => { const n = daysBetween(parseYmd(c.startDate), parseYmd(date)) + 1; return Math.min(3, Math.max(1, Math.floor((n - 1) / 30) + 1)); };
 const monthNo = (c) => monthOf(c, today());
 const daysToWedding = (c) => daysBetween(new Date(), parseYmd(c.weddingDate));
+// 挙式の当日・過ぎたあとも、マイナスの日数を出さない
+function weddingText(c) {
+  const left = daysToWedding(c);
+  return left > 0 ? `挙式まであと${left}日` : left === 0 ? "今日が挙式の日" : `挙式から${-left}日`;
+}
 const doneSet = (c, date = today()) => new Set((S.done[c.id] || {})[date] || []);
 const menuOn = (c, date) => c.plan[monthOf(c, date) - 1].items;
 function isComplete(c, date) {
@@ -170,7 +175,9 @@ function brideHome(c) {
   <div class="wrap">
     <section class="card countdown">
       <span class="en">Until the day</span>
-      <p class="cd-num"><span>挙式まで あと</span><b>${left}</b><span>日</span></p>
+      <p class="cd-num">${left > 0 ? `<span>挙式まで あと</span><b>${left}</b><span>日</span>`
+        : left === 0 ? `<span>いよいよ</span><b>今日</b><span>が挙式の日</span>`
+        : `<span>挙式から</span><b>${-left}</b><span>日</span>`}</p>
       <p class="small center">${fmtDate(c.weddingDate)}</p>
       <div class="journey" aria-label="3か月のうち ${dn}日目">
         <div class="journey-line"><i style="width:${pct.toFixed(1)}%"></i><span class="journey-me" style="left:${pct.toFixed(1)}%"></span></div>
@@ -188,6 +195,8 @@ function brideHome(c) {
         ? `<p class="bloomed">${miniFlower()}<span>今日のひと花が咲きました。おつかれさまでした</span></p>`
         : `<p class="small">すべてできたら、ブーケに今日の1輪が咲きます。左の丸をタップして記録します。</p>`}
     </section>
+
+    ${quizCard(c)}
 
     <section class="card bouquet-card">
       <span class="en center">Your bouquet</span>
@@ -292,7 +301,8 @@ function bubble(m, who) {
   }
   const e = exById(m.exId);
   if (m.type === "video") {
-    const status = m.status === "waiting" ? '<span class="tag wait">添削待ち</span>' : '<span class="tag ok">添削済み</span>';
+    // 札は花嫁さんが送った動画だけ（コーチが送った動画は添削の対象ではない）
+    const status = m.from !== "client" ? "" : m.status === "waiting" ? '<span class="tag wait">添削待ち</span>' : '<span class="tag ok">添削済み</span>';
     const act = who === "coach" && m.status === "waiting" ? `<button class="btn small-btn" data-action="open-review" data-id="${m.id}">添削する</button>` : "";
     return `<div class="msg ${side} wide"><div class="bubble video-bubble">
       <p class="vb-head">${icon("video")}<b>${e ? esc(e.name) : "動画"}</b>${status}</p>
@@ -336,6 +346,12 @@ function viewAyumi(c, coachMode) {
       <ul class="goals">${c.goals.map((g) => `<li>${miniFlower(BOUQUET_COLORS[1])}<span>${esc(g)}</span></li>`).join("")}</ul>
     </section>
     <section class="card">
+      <div class="card-head"><div><span class="en">What I learned</span><h2 class="sec-title">覚えた姿勢のこと</h2></div><span class="count-pill">${learnedOf(c).length}個</span></div>
+      ${learnedOf(c).length
+        ? `<ul class="learned">${learnedOf(c).map((t) => `<li>${miniFlower(BOUQUET_COLORS[1])}<span>${esc(t)}</span></li>`).join("")}</ul>`
+        : `<p class="small">毎日の姿勢クイズで正解したことが、ここにたまっていきます。</p>`}
+    </section>
+    <section class="card">
       <div class="card-head"><div><span class="en">90 days</span><h2 class="sec-title">咲いた日</h2></div><span class="count-pill">${bloom}輪</span></div>
       <div class="calendar" aria-label="90日のうち ${bloom}日 メニューをやりきりました">${cells}</div>
       <p class="legend"><span><i class="cal bloom">${miniFlower()}</i>やりきった日</span><span><i class="cal miss"></i>お休みした日</span><span><i class="cal future"></i>これから</span></p>
@@ -360,7 +376,91 @@ function viewSheet() {
   const s = ui.sheet;
   if (s.type === "exercise") return sheetExercise(exById(s.id));
   if (s.type === "review") return sheetReview(S.messages.find((m) => m.id === s.id));
+  if (s.type === "quiz") return sheetQuiz(me());
   return "";
+}
+
+// ---------- 姿勢クイズ（問題は quiz.js） ----------
+const quizLog = (c, date = today()) => ((S.quiz || {})[c.id] || {})[date] || [];
+// 3問ぜんぶ答えた日が何日つづいているか。今日がまだでも、きのうまでの連続は数える
+function quizStreak(c) {
+  let n = 0;
+  for (let i = 0; i < PROGRAM_DAYS; i++) {
+    const d = ymdOf(addDaysTo(new Date(), -i));
+    if (d < c.startDate) break;
+    if (quizLog(c, d).length >= QUIZ_PER_DAY) n++;
+    else if (i > 0) break;
+  }
+  return n;
+}
+// 正解した問題の一言を、はじめて覚えた順に
+function learnedOf(c) {
+  const out = [];
+  Object.keys((S.quiz || {})[c.id] || {}).sort().forEach((d) => quizLog(c, d).forEach((a) => {
+    const q = quizById(a.q);
+    if (q && isCorrect(q, a.pick) && !out.includes(q.learn)) out.push(q.learn);
+  }));
+  return out;
+}
+
+function quizCard(c) {
+  const log = quizLog(c), n = log.length, done = n >= QUIZ_PER_DAY;
+  const ok = log.filter((a) => isCorrect(quizById(a.q), a.pick)).length;
+  return `<section class="card quiz-card">
+    <div class="card-head">
+      <div><span class="en">Posture quiz</span><h2 class="sec-title">今日の姿勢クイズ</h2></div>
+      <span class="count-pill ${done ? "full" : ""}">${n} / ${QUIZ_PER_DAY}</span>
+    </div>
+    <p class="small">${done ? `今日は${QUIZ_PER_DAY}問中${ok}問正解。覚えたことは「あゆみ」にたまっていきます。` : "スマホで30秒。毎日3問で、ドレスが映える姿勢のコツを体に覚えさせましょう。"}</p>
+    <p class="quiz-stats"><span>連続<b>${quizStreak(c)}</b>日</span><span>覚えたこと<b>${learnedOf(c).length}</b>個</span></p>
+    <button class="btn ${done ? "sub" : ""}" data-action="open-quiz">${done ? "今日の答えをふり返る" : n ? "つづきから答える" : "3問にこたえる"}</button>
+  </section>`;
+}
+
+const QUIZ_KIND = { ox: "○×クイズ", choice: "えらんでみよう", try: "からだで試そう" };
+
+function sheetQuiz(c) {
+  const s = ui.sheet, qs = quizOfDay(c, today()), log = quizLog(c);
+  // 答えるたびに描き直すので、2回目からは下から出てくる動きをつけない
+  const still = s.shown ? "still" : "";
+  const head = (label) => `<div class="sheet-back ${still}" data-action="close-sheet"></div>
+  <section class="sheet quiz-sheet ${still}" role="dialog" aria-modal="true" aria-label="今日の姿勢クイズ">
+    <button class="sheet-close" data-action="close-sheet" aria-label="とじる">${icon("close")}</button>
+    <div class="sheet-body">
+      <span class="en">Posture quiz</span>
+      <p class="quiz-dots" aria-label="${label}">${qs.map((q, i) => `<i class="${i === s.step ? "now" : log[i] ? (isCorrect(q, log[i].pick) ? "ok" : "ng") : ""}"></i>`).join("")}</p>`;
+
+  if (s.step >= QUIZ_PER_DAY) {
+    const ok = log.filter((a) => isCorrect(quizById(a.q), a.pick)).length;
+    return `${head("結果")}
+      <h2 class="sheet-title">今日の${QUIZ_PER_DAY}問、おつかれさまでした</h2>
+      <p class="quiz-score"><b>${ok}</b><span>/ ${QUIZ_PER_DAY}問 正解</span></p>
+      <p class="small">3か月プログラムの Day ${dayNo(c)}。今日も小宮コーチと一緒に、一歩すすみました。連続${quizStreak(c)}日です。</p>
+      <h3>今日覚えたこと</h3>
+      <ul class="learned">${log.map((a) => { const q = quizById(a.q), good = isCorrect(q, a.pick);
+        return `<li class="${good ? "" : "ng"}">${good ? miniFlower(BOUQUET_COLORS[1]) : '<span class="ng-mark" aria-hidden="true">・</span>'}<span>${esc(q.learn)}${good ? "" : '<em>また出ます</em>'}</span></li>`; }).join("")}</ul>
+      <div class="sheet-actions"><button class="btn" data-action="close-sheet">とじる</button></div>
+    </div></section>`;
+  }
+
+  const q = qs[s.step], opts = quizOptions(q), a = log[s.step], picked = a ? a.pick : null;
+  const good = a && isCorrect(q, picked);
+  return `${head(`${QUIZ_PER_DAY}問中 ${s.step + 1}問目`)}
+      <p class="quiz-kind">Q${s.step + 1}　${QUIZ_KIND[q.type]}</p>
+      <h2 class="quiz-q">${esc(q.q)}</h2>
+      <div class="quiz-opts ${q.type === "ox" ? "ox" : ""}">${opts.map((o, i) => {
+        let cls = "";
+        if (a) cls = q.type === "try" ? (i === picked ? "is-pick" : "") : i === q.answer ? "is-answer" : i === picked ? "is-wrong" : "";
+        return `<button class="quiz-opt ${cls}" data-action="quiz-pick" data-i="${i}" ${a ? "disabled" : ""}>${esc(o)}</button>`;
+      }).join("")}</div>
+      ${a ? `<div class="quiz-why ${q.type === "try" || good ? "good" : "ng"}">
+        <b>${q.type === "try" ? "ためしてくれて、ありがとうございます" : good ? "正解です！" : "おしい！"}</b>
+        ${q.type === "try" ? `<p>${esc(q.feedback[picked])}</p>` : ""}
+        <p>${esc(q.why)}</p>
+        <p class="quiz-learn">${miniFlower(BOUQUET_COLORS[1])}<span>${esc(q.learn)}</span></p>
+      </div>
+      <div class="sheet-actions"><button class="btn" data-action="quiz-next">${s.step + 1 < QUIZ_PER_DAY ? "次の問題へ" : "結果を見る"}</button></div>` : ""}
+    </div></section>`;
 }
 
 function sheetExercise(e) {
@@ -454,7 +554,7 @@ function clientCard(c) {
   const un = unreadFor(c, "coach"), wait = waitingOf(c);
   return `<button class="client-card ${ui.clientId === c.id ? "on" : ""}" data-action="open-client" data-id="${c.id}">
     <span class="cc-name"><b>${esc(c.fullName)}</b>さん</span>
-    <span class="small">挙式まであと${daysToWedding(c)}日・Day ${dayNo(c)}</span>
+    <span class="small">${weddingText(c)}・Day ${dayNo(c)}</span>
     <span class="cc-tags">
       <i class="${n === items.length ? "ok" : ""}">今日 ${n}/${items.length}</i>
       ${wait ? `<i class="wait">添削待ち ${wait}</i>` : ""}
@@ -469,7 +569,7 @@ function coachClient(c) {
   return `<div class="client-head">
       <button class="back" data-action="back-list" aria-label="一覧へ">${icon("back")}</button>
       <div><span class="en">${fmtDate(c.weddingDate)} wedding</span><h2>${esc(c.fullName)}さん</h2>
-      <p class="small">挙式まであと${daysToWedding(c)}日・Day ${dayNo(c)}・${monthNo(c)}か月目「${PHASES[monthNo(c) - 1].name}」・${bloomCount(c)}輪</p></div>
+      <p class="small">${weddingText(c)}・Day ${dayNo(c)}・${monthNo(c)}か月目「${PHASES[monthNo(c) - 1].name}」・${bloomCount(c)}輪</p></div>
     </div>
     <div class="seg" role="tablist">${tabs.map(([k, l]) => `<button role="tab" data-action="coach-tab" data-t="${k}" aria-selected="${ui.coachTab === k}">${l}${k === "talk" && waitingOf(c) ? `<i class="now">${waitingOf(c)}</i>` : ""}</button>`).join("")}</div>
     ${body}`;
@@ -540,6 +640,7 @@ function render() {
   document.body.style.overflow = ui.sheet ? "hidden" : "";
   hydrate(app);
   ui.justBloomed = false;
+  if (ui.sheet && ui.sheet.type === "quiz") ui.sheet.shown = true;
 }
 
 async function blobUrl(id) {
@@ -604,6 +705,22 @@ const actions = {
     }
   },
   "open-ex": (el) => { ui.sheet = { type: "exercise", id: el.dataset.ex }; },
+  // 途中でとじても、答えたところの次から再開する。3問終わっていれば結果をひらく
+  "open-quiz": () => { ui.sheet = { type: "quiz", step: Math.min(quizLog(me()).length, QUIZ_PER_DAY) }; },
+  "quiz-pick": async (el) => {
+    const c = me(), d = today(), step = ui.sheet.step;
+    S.quiz = S.quiz || {};
+    S.quiz[c.id] = S.quiz[c.id] || {};
+    const log = S.quiz[c.id][d] = S.quiz[c.id][d] || [];
+    if (log[step]) return false;
+    log[step] = { q: quizOfDay(c, d)[step].id, pick: Number(el.dataset.i) };
+    await save();
+  },
+  "quiz-next": () => {
+    ui.sheet.step++;
+    if (ui.sheet.step >= QUIZ_PER_DAY) toast("今日の3問、おつかれさまでした");
+    const sh = $(".sheet"); if (sh) sh.scrollTop = 0;
+  },
   "close-sheet": () => { ui.sheet = null; ui.draft = null; },
   "lesson-month": (el) => { ui.lessonMonth = Number(el.dataset.m); },
   seek: (el) => {
@@ -654,7 +771,7 @@ const actions = {
     const e = exById(el.dataset.ex), url = $("#yt-url").value.trim();
     if (url && !ytId(url)) { toast("YouTube の URL を確かめてください"); return false; }
     e.youtube = url || null;
-    if (url) e.videoBlob = null; // YouTube を優先する（撮った動画は使わない）
+    if (url) e.videoBlob = null; // お手本動画は1つだけ。あとから登録したほうを使う
     await save();
     toast(url ? "お手本動画を登録しました" : "お手本動画を外しました");
   },
@@ -699,6 +816,7 @@ const changes = {
     const f = el.files[0]; if (!f) return;
     const e = exById(el.dataset.ex), id = uid("b");
     await DB.putBlob(id, f); e.videoBlob = id;
+    e.youtube = null; // save-yt と同じく、あとから登録したほうを使う
     await save(); render(); toast("お手本動画を登録しました");
   },
   "rv-video": (el) => {
@@ -727,10 +845,11 @@ const forms = {
     const e = { id: uid("x"), name: f.get("name").trim(), part: f.get("part").trim() || "全身", aim: f.get("aim").trim(),
       reps: f.get("reps").trim() || "10回", sets: f.get("sets").trim() || "1セット", freq: f.get("freq").trim() || "毎日",
       how: lines("how"), points: lines("points") };
-    const img = f.get("img"), video = f.get("video");
-    if (img && img.size) { e.imgBlob = uid("b"); await DB.putBlob(e.imgBlob, img); }
+    // URL を先に確かめる（写真を保存してから止まると、使われない写真が残る）
     const yt = String(f.get("youtube") || "").trim();
     if (yt && !ytId(yt)) { toast("YouTube の URL を確かめてください"); return; }
+    const img = f.get("img"), video = f.get("video");
+    if (img && img.size) { e.imgBlob = uid("b"); await DB.putBlob(e.imgBlob, img); }
     if (yt) e.youtube = yt;
     else if (video && video.size) { e.videoBlob = uid("b"); await DB.putBlob(e.videoBlob, video); }
     S.exercises.push(e);
@@ -774,6 +893,8 @@ document.addEventListener("input", (ev) => {
   await DB.open();
   try { S = await DB.getState(); } catch (e) { S = null; }
   if (!S || S.version !== 2) { S = seedState(); await save(); }
+  // クイズを入れる前に保存された状態には、デモの回答だけ足す
+  if (!S.quiz) { S.quiz = { [S.clients[0].id]: seedQuiz(S.clients[0]) }; await save(); }
   try { const r = localStorage.getItem("bridal-role"); if (r === "bride" || r === "coach") ui.role = r; } catch (e) { /* 入口から選ぶ */ }
   render();
 })();

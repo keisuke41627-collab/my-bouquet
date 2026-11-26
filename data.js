@@ -122,6 +122,7 @@ function seedState() {
     clients: [sakura, minami],
     done,
     messages,
+    quiz: { c1: seedQuiz(sakura) }, // 姿勢クイズの回答（quiz.js）
   };
 }
 
